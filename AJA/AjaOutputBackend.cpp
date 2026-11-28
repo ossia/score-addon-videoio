@@ -99,6 +99,12 @@ AjaOutputBackend::AjaOutputBackend(const AJAOutputSettings& settings)
     m_framesPerSec = 1;
   m_dropFrame = (fr == NTV2_FRAMERATE_2997 || fr == NTV2_FRAMERATE_5994
                  || fr == NTV2_FRAMERATE_11988);
+  m_tcFps = ::GetFramesPerSecond(fr);
+  m_tcRate = ossia::sync::nearest_frame_rate(m_tcFps);
+  if(m_tcRate == ossia::sync::frame_rate::fps_29_97)
+    m_tcRate = ossia::sync::frame_rate::fps_29_97df;
+  else if(m_tcRate == ossia::sync::frame_rate::fps_59_94)
+    m_tcRate = ossia::sync::frame_rate::fps_59_94df;
   // ATC LTC indices are NOT contiguous in NTV2TCIndex; list them explicitly.
   static constexpr NTV2TCIndex sdiLTC[8] = {
       NTV2_TCINDEX_SDI1_LTC, NTV2_TCINDEX_SDI2_LTC, NTV2_TCINDEX_SDI3_LTC,
@@ -367,20 +373,20 @@ bool AjaOutputBackend::submitFrame(void* framePtr)
                : 0;
   m_xfer.SetAncBuffers(ancPtr, ancSize, nullptr, 0);
 
-  // Free-running RP188 LTC so downstream switchers/recorders that lipsync on TC
-  // have a monotonic timecode (built by hand from the frame counter).
+  // RP188 LTC: where the leading timeline is when this frame goes out, a
+  // free-running count otherwise
   {
-    const uint32_t f = static_cast<uint32_t>(m_outputFrame % m_framesPerSec);
-    const uint32_t totalSec = static_cast<uint32_t>(m_outputFrame / m_framesPerSec);
-    const uint32_t s = totalSec % 60;
-    const uint32_t mn = (totalSec / 60) % 60;
-    const uint32_t h = (totalSec / 3600) % 24;
-    const uint32_t lo = ((f % 10) & 0xF) | (((f / 10) & 0x3) << 8)
-                        | ((s % 10) << 16) | (((s / 10) & 0x7) << 24);
-    const uint32_t hi = ((mn % 10) & 0xF) | (((mn / 10) & 0x7) << 8)
-                        | ((h % 10) << 16) | (((h / 10) & 0x3) << 24);
-    const uint32_t hiOut = m_dropFrame ? (hi | (1u << 27)) : hi;
-    const NTV2_RP188 rp188(/*DBB*/ 0, /*Lo*/ lo, /*Hi*/ hiOut);
+    std::optional<ossia::sync::smpte_time> label;
+    if(m_settings.timecode)
+      label = m_settings.timecode->label_at(
+          ossia::sync::host_now_ns()
+              + int64_t(std::max(m_maxQueuedDepth, 1) * 1e9 / m_tcFps),
+          m_tcRate);
+    if(!label)
+      label = ossia::sync::from_frame_count(
+          int64_t(m_outputFrame % (int64_t(m_framesPerSec) * 86400)), m_tcRate);
+    const auto words = ossia::sync::to_smpte12m(*label);
+    const NTV2_RP188 rp188(/*DBB*/ 0, /*Lo*/ words.lo, /*Hi*/ words.hi);
     for(auto& [idx, tc] : m_tcMap)
     {
       tc = rp188;

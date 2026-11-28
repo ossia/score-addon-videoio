@@ -1034,6 +1034,10 @@ void CaptureSession::readTimecodes(const AUTOCIRCULATE_TRANSFER& xfer)
     if(xfer.acTransferStatus.acFrameStamp.GetInputTimeCode(tc, idx)
        && tc.IsValid())
     {
+      if(m_settings.timecode)
+        m_settings.timecode->received(
+            ossia::sync::from_smpte12m({tc.fLo, tc.fHi}, ossia::sync::nearest_frame_rate(m_fps)),
+            ossia::sync::host_now_ns());
       const std::string formatted = formatRP188(tc);
       std::lock_guard lk{timecodeMutex};
       lastTimecode = formatted;

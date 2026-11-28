@@ -1,5 +1,6 @@
 #pragma once
 #include <Device/Protocol/DeviceInterface.hpp>
+#include <ossia/sync/frame_timecode_endpoint.hpp>
 #include <Device/Protocol/DeviceSettings.hpp>
 #include <Device/Protocol/ProtocolFactoryInterface.hpp>
 #include <Device/Protocol/ProtocolSettingsWidget.hpp>
@@ -60,6 +61,10 @@ struct AJAOutputSettings
   // 25p) for more drop headroom under host jitter. Capped to the AC ring size.
   // The SCORE_AJA_OUT_DEPTH env var overrides this for debugging.
   int outputRingDepth{0};
+
+  //! Labels the frames sent when a timeline leads it; free-running otherwise.
+  //! Not saved
+  std::shared_ptr<ossia::sync::frame_timecode_endpoint> timecode;
 };
 
 // Protocol factory for AJA SDI output

@@ -7,6 +7,10 @@
 
 #include <score_plugin_gfx.hpp>
 
+#if defined(SCORE_ADDON_VIDEOIO_SYNC)
+#include <VideoIOSync.hpp>
+#endif
+
 score_addon_videoio::score_addon_videoio()
 {
   qRegisterMetaType<Gfx::VideoIO::VideoOutputSettings>();
@@ -24,7 +28,12 @@ std::vector<score::InterfaceBase*> score_addon_videoio::factories(
       score::ApplicationContext,
       FW<Device::ProtocolFactory,
          Gfx::VideoIO::VideoOutputProtocolFactory,
-         Gfx::VideoIO::VideoInputProtocolFactory>>(ctx, key);
+         Gfx::VideoIO::VideoInputProtocolFactory>
+#if defined(SCORE_ADDON_VIDEOIO_SYNC)
+      ,
+      FW<Sync::EndpointFactory, Gfx::VideoIO::TimecodeSyncFactory>
+#endif
+      >(ctx, key);
 }
 
 auto score_addon_videoio::required() const -> std::vector<score::PluginKey>

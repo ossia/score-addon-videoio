@@ -1,4 +1,5 @@
 #pragma once
+#include <ossia/sync/frame_timecode_endpoint.hpp>
 #include <Device/Protocol/DeviceInterface.hpp>
 #include <Device/Protocol/DeviceSettings.hpp>
 #include <Device/Protocol/ProtocolFactoryInterface.hpp>
@@ -34,6 +35,8 @@ class VideoOutputProtocolFactory final : public Device::ProtocolFactory
 
 public:
   QString prettyName() const noexcept override;
+  Device::SyncDirections
+  syncDirections(const Device::DeviceSettings& settings) const noexcept override;
   QString category() const noexcept override;
   QUrl manual() const noexcept override;
 
@@ -75,11 +78,19 @@ public:
   using GfxOutputDevice::GfxOutputDevice;
   ~VideoOutputDevice();
 
+  //! What labels the frames sent, on cards that carry timecode
+  const std::shared_ptr<ossia::sync::frame_timecode_endpoint>& timecode() const noexcept
+  {
+    return m_timecode;
+  }
+
 private:
   void disconnect() override;
   bool reconnect() override;
   ossia::net::device_base* getDevice() const override { return m_dev.get(); }
 
+  std::shared_ptr<ossia::sync::frame_timecode_endpoint> m_timecode
+      = std::make_shared<ossia::sync::frame_timecode_endpoint>();
   gfx_protocol_base* m_protocol{};
   mutable std::unique_ptr<ossia::net::device_base> m_dev;
 };
