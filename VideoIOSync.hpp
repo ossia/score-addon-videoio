@@ -9,6 +9,7 @@ class TimecodeSyncFactory final : public Sync::EndpointFactory
   SCORE_CONCRETE("6c1a4e93-0b5d-4f8a-c37e-9d4f1b2e5ea6")
 public:
   QString kind() const override;
+  QString nodeName() const override { return QStringLiteral("timecode"); }
   QString prettyName() const override;
   QString shortName() const override;
   bool isClock() const override;
