@@ -442,6 +442,15 @@ if(VIDEOIO_DEFS)
   target_compile_definitions(${PROJECT_NAME} PRIVATE ${VIDEOIO_DEFS})
 endif()
 
+# The timecode of SDI frames as a sync endpoint, when score has the sync plug-in
+if(TARGET score_plugin_sync)
+  target_sources(${PROJECT_NAME} PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/VideoIOSync.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/VideoIOSync.cpp")
+  target_link_libraries(${PROJECT_NAME} PRIVATE score_plugin_sync)
+  target_compile_definitions(${PROJECT_NAME} PRIVATE SCORE_ADDON_VIDEOIO_SYNC)
+endif()
+
 # --- NVIDIA DVP bridge (vendor-neutral) -------------------------------------
 # DVP is not AJA-specific: DeckLink's GPU download rung uses it too. Linking it
 # inside the AJA block meant a DeckLink-only build silently lost DVP, because

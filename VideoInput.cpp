@@ -166,6 +166,13 @@ Gfx::Magewell::MagewellInputSettings toMagewellInput(const VideoInputSettings& s
 // VideoInputProtocolFactory
 // =============================================================================
 
+Device::SyncDirections
+VideoInputProtocolFactory::syncDirections(const Device::DeviceSettings& settings) const noexcept
+{
+  const auto s = settings.deviceSpecificSettings.value<VideoInputSettings>();
+  return {.receive = s.vendor == Vendor::AJA, .send = false};
+}
+
 QString VideoInputProtocolFactory::prettyName() const noexcept
 {
   return QObject::tr("Direct Video Input");
@@ -299,7 +306,9 @@ bool VideoInputDevice::reconnect()
 #if defined(SCORE_HAS_AJA)
         if(set.useRDMA)
         {
-          registerGpuDirect(new Gfx::AJA::AJAInputNode{toAjaInput(set)});
+          auto aja = toAjaInput(set);
+          aja.timecode = m_timecode;
+          registerGpuDirect(new Gfx::AJA::AJAInputNode{aja});
           qDebug() << "Direct Video Input: AJA GPU-direct node";
           return connected();
         }
@@ -310,7 +319,9 @@ bool VideoInputDevice::reconnect()
                         "GPU-direct path; enable RDMA or pick another format.";
           return false;
         }
-        auto dec = Gfx::AJA::makeAJACapture(toAjaInput(set));
+        auto aja = toAjaInput(set);
+        aja.timecode = m_timecode;
+        auto dec = Gfx::AJA::makeAJACapture(aja);
         if(!dec)
         {
           qWarning() << "Direct Video Input: AJA open() failed";
