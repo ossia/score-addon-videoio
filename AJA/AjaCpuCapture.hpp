@@ -43,6 +43,10 @@ struct AjaCpuCapturePolicy
     // doesn't re-pin pages every frame.
     return ajaDmaLock(card, ptr, bytes, /*rdma=*/false);
   }
+  void dmaUnlock(void* ptr, std::uint32_t bytes) noexcept
+  {
+    ajaDmaUnlock(card, ptr, bytes);
+  }
   bool bgra() const noexcept { return pixelFormat == AJAInputPixelFormat::ARGB; }
 };
 
