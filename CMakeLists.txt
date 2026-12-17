@@ -107,6 +107,7 @@ if(VIDEOIO_ENABLE_AJA AND EXISTS "${VIDEOIO_AJA_SDK_ROOT}/ajantv2/includes/ntv2c
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaFormatMap.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaOutputBackend.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaDmaLock.hpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaPinnedBufferPool.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaDmaLockPolicy.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaDvpEncoder.hpp"
     "${CMAKE_CURRENT_SOURCE_DIR}/AJA/AjaCpuCapture.hpp"
@@ -651,6 +652,15 @@ if(SCORE_TESTING AND VIDEOIO_HAS_V4L2 AND TARGET avutil AND COMMAND score_add_te
   target_include_directories(test_videoio_v4l2_colorimetry PRIVATE
     "${CMAKE_CURRENT_SOURCE_DIR}")
   target_link_libraries(test_videoio_v4l2_colorimetry PRIVATE avutil)
+endif()
+
+if(SCORE_TESTING AND TARGET avutil AND COMMAND score_add_test)
+  score_add_test(test_videoio_aja_pinned_buffer_pool
+    STANDALONE
+    SOURCES tests/AJAPinnedBufferPoolTest.cpp)
+  target_include_directories(test_videoio_aja_pinned_buffer_pool PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}")
+  target_link_libraries(test_videoio_aja_pinned_buffer_pool PRIVATE avutil)
 endif()
 
 # --- V4L2 capture validation (Linux) ------------------------------------------

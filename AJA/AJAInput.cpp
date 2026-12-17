@@ -1,6 +1,8 @@
 #include "AJAInput.hpp"
 
 #include "AJACaptureSession.hpp"
+#include "AjaDmaLock.hpp"
+#include "AjaPinnedBufferPool.hpp"
 #include "AjaCaptureExternalInput.hpp"
 #include "AJAInputNode.hpp"
 
@@ -91,9 +93,8 @@ public:
         card->AutoCirculateStop(m_session.masterChannel());
       m_acStarted = false;
     }
-    // Drop the pool's refs before close() unlocks the DMA regions. Any frame
-    // still held by the renderer keeps its buffer alive via its own ref.
-    releaseBufferPool();
+    // Unpin and drop the pool's buffers while the card is still open.
+    m_bufPool.release();
     m_session.close();
   }
 
@@ -169,67 +170,6 @@ public:
   }
 
 private:
-  // Pool of page-locked DMA buffers, allocated and pinned once per format.
-  // Avoids re-doing, every captured frame, a full-frame av_buffer_alloc/free
-  // (>128 KB => glibc mmap/munmap churn) AND a DMABufferLock (a get_user_pages
-  // pin over the whole frame) — the latter also leaked a stale locked region
-  // per frame, since re-locking a fresh address never matched the previous one
-  // and nothing unpinned until close(). Buffers are handed to frames by
-  // refcount (av_buffer_ref), so av_frame_unref on recycle just drops the ref;
-  // the pool keeps the last ref and never reallocs.
-  bool ensureBufferPool(uint32_t frameSize)
-  {
-    if(m_bufPoolSize == frameSize && m_bufPool[0])
-      return true;
-    releaseBufferPool();
-    auto* card = m_session.card();
-    for(auto& b : m_bufPool)
-    {
-      b = av_buffer_alloc(frameSize);
-      if(!b)
-      {
-        releaseBufferPool();
-        return false;
-      }
-      if(card)
-        card->DMABufferLock(
-            reinterpret_cast<const ULWord*>(b->data),
-            static_cast<ULWord>(frameSize), /*inMap=*/true, /*inRDMA=*/false);
-    }
-    m_bufPoolSize = frameSize;
-    m_bufPoolNext = 0;
-    return true;
-  }
-
-  void releaseBufferPool()
-  {
-    for(auto& b : m_bufPool)
-      if(b)
-        av_buffer_unref(&b); // drops the pool's ref; sets b = nullptr
-    m_bufPoolSize = 0;
-  }
-
-  // Attach a free pinned buffer to the frame; null if every buffer is still
-  // in flight (caller falls back to a one-off allocation). A buffer with
-  // ref_count == 1 is held only by the pool, so it is safe to DMA into.
-  uint8_t* attachPinnedBuffer(AVFrame& f, uint32_t frameSize)
-  {
-    if(!ensureBufferPool(frameSize))
-      return nullptr;
-    for(int k = 0; k < kBufPool; ++k)
-    {
-      AVBufferRef*& b = m_bufPool[(m_bufPoolNext + k) % kBufPool];
-      if(av_buffer_get_ref_count(b) == 1)
-      {
-        m_bufPoolNext = (m_bufPoolNext + k + 1) % kBufPool;
-        f.buf[0] = av_buffer_ref(b);
-        f.data[0] = b->data;
-        return b->data;
-      }
-    }
-    return nullptr;
-  }
-
   bool initAutoCirculate()
   {
     auto* card = m_session.card();
@@ -320,7 +260,7 @@ private:
       // the AVFrame while the driver pin would persist until close()'s
       // DMABufferUnlockAll, growing the kernel pin list with stale VAs on
       // every pool miss (the exact leak the pool was built to avoid).
-      uint8_t* storage = attachPinnedBuffer(*avFrame, frameSize);
+      uint8_t* storage = m_bufPool.attach(*avFrame, frameSize);
       if(!storage)
       {
         storage = ::Video::initFrameBuffer(*avFrame, frameSize);
@@ -377,12 +317,25 @@ private:
   std::atomic<uint64_t> m_drops{0};
   std::atomic<uint64_t> m_xferFails{0};
 
+  struct CardPinOps
+  {
+    CaptureSession* session{};
+    AVBufferRef* allocate(uint32_t bytes) noexcept
+    {
+      return av_buffer_alloc(bytes);
+    }
+    bool lock(const void* ptr, uint32_t bytes) noexcept
+    {
+      return ajaDmaLock(session->card(), ptr, bytes, /*rdma=*/false);
+    }
+    void unlock(const void* ptr, uint32_t bytes) noexcept
+    {
+      ajaDmaUnlock(session->card(), ptr, bytes);
+    }
+  };
   // Pinned DMA buffer pool. Size must exceed kMaxQueueDepth plus the frames
   // the renderer may hold, so a free buffer is essentially always available.
-  static constexpr int kBufPool = 8;
-  std::array<AVBufferRef*, kBufPool> m_bufPool{};
-  uint32_t m_bufPoolSize{0};
-  int m_bufPoolNext{0};
+  PinnedBufferPool<CardPinOps, 8> m_bufPool{CardPinOps{&m_session}};
 
   // Bound on in-flight AVFrames. The AJA kernel ring already absorbs
   // capture-side back-pressure; the host queue only needs depth to
