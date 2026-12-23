@@ -131,6 +131,8 @@ private:
   /// Per-VBI free-running RP188 LTC counter + loop-invariant TC constants.
   uint64_t m_outputFrame{0};
   uint32_t m_framesPerSec{1};
+  double m_tcFps{25.};
+  ossia::sync::frame_rate m_tcRate{ossia::sync::frame_rate::fps_25};
   bool m_dropFrame{false};
   /// Preallocated SDI LTC map (overwritten in place each VBI, no per-frame alloc).
   ossia::flat_map<NTV2TCIndex, NTV2_RP188> m_tcMap;

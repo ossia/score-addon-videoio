@@ -6,6 +6,8 @@
 
 #include <Gfx/GfxInputDevice.hpp>
 
+#include <ossia/sync/frame_timecode_endpoint.hpp>
+
 #include <score_addon_videoio_export.h>
 
 #include <ntv2enums.h>
@@ -129,6 +131,9 @@ struct AJAInputSettings
   /// Default true; flip off to force the CPU-staging path for
   /// debugging or on systems without GPUDirect for Video.
   bool useRDMA{true};
+
+  //! Where the RP188 of each captured frame goes; not saved
+  std::shared_ptr<ossia::sync::frame_timecode_endpoint> timecode;
 };
 
 class AJAInputProtocolFactory final

@@ -134,6 +134,13 @@ Gfx::Bluefish::BluefishOutputSettings toBluefish(const VideoOutputSettings& s)
 // VideoOutputProtocolFactory
 // =============================================================================
 
+Device::SyncDirections
+VideoOutputProtocolFactory::syncDirections(const Device::DeviceSettings& settings) const noexcept
+{
+  const auto s = settings.deviceSpecificSettings.value<VideoOutputSettings>();
+  return {.receive = false, .send = s.vendor == Vendor::AJA};
+}
+
 QString VideoOutputProtocolFactory::prettyName() const noexcept
 {
   return QObject::tr("Direct Video Output");
@@ -244,7 +251,11 @@ bool VideoOutputDevice::reconnect()
       {
         case Vendor::AJA:
 #if defined(SCORE_HAS_AJA)
-          node = new Gfx::AJA::AJANode{toAja(set)};
+        {
+          auto aja = toAja(set);
+          aja.timecode = m_timecode;
+          node = new Gfx::AJA::AJANode{aja};
+        }
 #endif
           break;
         case Vendor::DeckLink:
