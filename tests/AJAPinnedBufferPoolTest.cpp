@@ -2,6 +2,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cstdint>
 #include <vector>
 
@@ -48,16 +49,19 @@ struct FakeOps
 
 using Pool = Gfx::AJA::PinnedBufferPool<FakeOps, 8>;
 
-// Every lock is undone exactly once, with its own address and size.
+// Every lock is undone exactly once, with its own address and size. An address
+// may be locked again after its buffer was freed.
 void checkBalanced(const FakeCard& card)
 {
   REQUIRE(card.unlocks.size() == card.locks.size());
   for(const auto& l : card.locks)
   {
-    int matches = 0;
-    for(const auto& u : card.unlocks)
-      matches += (u.ptr == l.ptr && u.bytes == l.bytes);
-    CHECK(matches == 1);
+    const auto same = [&l](const FakeCard::Call& c) {
+      return c.ptr == l.ptr && c.bytes == l.bytes;
+    };
+    CHECK(
+        std::count_if(card.unlocks.begin(), card.unlocks.end(), same)
+        == std::count_if(card.locks.begin(), card.locks.end(), same));
   }
 }
 }
